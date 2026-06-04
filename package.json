@@ -1,19 +1,5 @@
 {
-  "name": "aurora-error-agent",
+  "name": "wells-fargo-nyc",
   "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "netlify dev --port 8889"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^0.39.0",
-    "@netlify/database": "^1.0.0",
-    "@netlify/functions": "^2.8.1",
-    "drizzle-orm": "beta"
-  },
-  "devDependencies": {
-    "@types/node": "^22.0.0",
-    "drizzle-kit": "beta",
-    "typescript": "^5.7.0"
-  }
+  "private": true
 }
