@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AURORA — Error Correction Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-base:      #070b14;
+      --bg-surface:   #0d1525;
+      --bg-elevated:  #141e32;
+      --bg-hover:     #1a2540;
+      --border:       rgba(255,255,255,0.07);
+      --border-hi:    rgba(34,211,238,0.25);
+
+      --cyan:         #22d3ee;
+      --cyan-dim:     rgba(34,211,238,0.12);
+      --cyan-glow:    rgba(34,211,238,0.4);
+      --red:          #f87171;
+      --red-dim:      rgba(248,113,113,0.12);
+      --orange:       #fb923c;
+      --orange-dim:   rgba(251,146,60,0.12);
+      --amber:        #fbbf24;
+      --amber-dim:    rgba(251,191,36,0.12);
+      --green:        #34d399;
+      --green-dim:    rgba(52,211,153,0.12);
+
+      --text:         #cbd5e1;
+      --text-dim:     #64748b;
+      --text-hi:      #e2e8f0;
+
+      --mono:  'JetBrains Mono', monospace;
+      --sans:  'Plus Jakarta Sans', sans-serif;
+      --disp:  'Bebas Neue', sans-serif;
+
+      --r: 6px;
+      --r-lg: 10px;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* Subtle grid overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(34,211,238,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34,211,238,0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Scan line */
+    .scan-line {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(to right, transparent 0%, var(--cyan) 40%, var(--cyan) 60%, transparent 100%);
+      opacity: 0.5;
+      animation: scan 6s linear infinite;
+      pointer-events: none;
+      z-index: 9999;
+    }
+    @keyframes scan {
+      0%   { transform: translateY(0); opacity: 0; }
+      5%   { opacity: 0.5; }
+      95%  { opacity: 0.3; }
+      100% { transform: translateY(100vh); opacity: 0; }
+    }
+
+    /* App shell */
+    .app {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-rows: 64px 80px 1fr;
+      height: 100vh;
+      padding: 0 24px 16px;
+      gap: 12px;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-mark {
+      width: 36px; height: 36px;
+      background: var(--cyan-dim);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--r);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--disp);
+      font-size: 22px;
+      color: var(--cyan);
+      letter-spacing: 0;
+    }
+    .logo-brand {
+      font-family: var(--disp);
+      font-size: 28px;
+      letter-spacing: 2px;
+      color: var(--text-hi);
+    }
+    .logo-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: -2px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .agent-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--cyan);
+    }
+    .status-pulse {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-glow);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 8px var(--cyan-glow); }
+      50%       { opacity: 0.4; box-shadow: 0 0 3px var(--cyan-glow); }
+    }
+    .header-clock {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text-dim);
+      min-width: 64px;
+      text-align: right;
+    }
+
+    /* ── Stats bar ── */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      align-items: center;
+    }
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: rgba(255,255,255,0.14); }
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .stat-value {
+      font-family: var(--disp);
+      font-size: 28px;
+      letter-spacing: 1px;
+      color: var(--text-hi);
+      line-height: 1;
+    }
+    .stat-value.red    { color: var(--red); }
+    .stat-value.orange { color: var(--orange); }
+    .stat-value.green  { color: var(--green); }
+
+    /* ── Workspace ── */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    /* Panels */
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      min-height: 0;
+    }
+    .panel-body::-webkit-scrollbar { width: 4px; }
+    .panel-body::-webkit-scrollbar-track { background: transparent; }
+    .panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--r);
+      border: 1px solid;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-transform: uppercase;
+      background: transparent;
+    }
+    .btn-primary {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .btn-primary:hover {
+      background: var(--cyan-dim);
+      box-shadow: 0 0 12px var(--cyan-dim);
+    }
+    .btn-ghost {
+      border-color: var(--border);
+      color: var(--text-dim);
+    }
+    .btn-ghost:hover {
+      border-color: rgba(255,255,255,0.18);
+      color: var(--text);
+    }
+    .btn-resolve {
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .btn-resolve:hover {
+      background: var(--green-dim);
+    }
+    .btn-danger {
+      border-color: var(--red);
+      color: var(--red);
+    }
+    .btn-danger:hover {
+      background: var(--red-dim);
+    }
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* ── Severity badges ── */
+    .sev-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .sev-critical { background: var(--red-dim);    color: var(--red);    border: 1px solid rgba(248,113,113,0.3); }
+    .sev-high     { background: var(--orange-dim); color: var(--orange); border: 1px solid rgba(251,146,60,0.3); }
+    .sev-medium   { background: var(--amber-dim);  color: var(--amber);  border: 1px solid rgba(251,191,36,0.3); }
+    .sev-low      { background: var(--green-dim);  color: var(--green);  border: 1px solid rgba(52,211,153,0.3); }
+
+    /* ── Status badges ── */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .status-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-open .status-dot        { background: var(--red);   box-shadow: 0 0 4px var(--red); }
+    .status-in_progress .status-dot { background: var(--amber); box-shadow: 0 0 4px var(--amber); animation: pulse 1.5s ease-in-out infinite; }
+    .status-resolved .status-dot    { background: var(--green); }
+    .status-open        { color: var(--red); }
+    .status-in_progress { color: var(--amber); }
+    .status-resolved    { color: var(--green); }
+
+    /* ── Error list items ── */
+    .error-item {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.12s;
+      position: relative;
+    }
+    .error-item::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 2px;
+      background: transparent;
+      transition: background 0.15s;
+    }
+    .error-item:hover { background: var(--bg-hover); }
+    .error-item:hover::before { background: rgba(34,211,238,0.4); }
+    .error-item.selected { background: rgba(34,211,238,0.06); }
+    .error-item.selected::before { background: var(--cyan); }
+
+    .error-item-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .error-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .error-type-label {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-hi);
+    }
+    .error-time {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .error-url {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--cyan);
+      margin-bottom: 3px;
+      opacity: 0.8;
+    }
+    .error-msg {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .error-item-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* ── Empty / loading states ── */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 60px 32px;
+      text-align: center;
+    }
+    .empty-icon {
+      width: 48px; height: 48px;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-dim);
+    }
+    .empty-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .empty-sub {
+      font-size: 12px;
+      color: var(--text-dim);
+      max-width: 220px;
+    }
+
+    .skeleton-list { padding: 8px 0; }
+    .skeleton-item {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .skel {
+      background: linear-gradient(90deg, var(--bg-elevated) 25%, rgba(255,255,255,0.06) 50%, var(--bg-elevated) 75%);
+      background-size: 200% 100%;
+      border-radius: 3px;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .skel-row { height: 12px; margin-bottom: 8px; }
+
+    /* ── Analysis panel ── */
+    .analysis-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      height: 100%;
+      padding: 40px 24px;
+      text-align: center;
+    }
+    .analysis-empty-icon {
+      width: 56px; height: 56px;
+      border: 1px solid var(--border-hi);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan);
+      background: var(--cyan-dim);
+    }
+    .analysis-empty-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .analysis-empty-sub {
+      font-size: 12px;
+      color: var(--text-dim);
+      max-width: 240px;
+      line-height: 1.6;
+    }
+
+    .analysis-detail { padding: 18px; }
+    .analysis-error-meta {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+    .meta-row:last-child { margin-bottom: 0; }
+    .meta-key {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      flex-shrink: 0;
+      margin-right: 12px;
+    }
+    .meta-val {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-hi);
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .analysis-actions { margin-bottom: 16px; }
+
+    .analysis-result { display: flex; flex-direction: column; gap: 14px; }
+    .analysis-section {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px;
+    }
+    .section-label {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .section-text {
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--text);
+    }
+    .section-text.highlight {
+      font-weight: 600;
+      color: var(--text-hi);
+    }
+    .steps-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .steps-list li {
+      display: flex;
+      gap: 10px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .steps-list li::before {
+      content: attr(data-n);
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--cyan);
+      flex-shrink: 0;
+      width: 16px;
+      text-align: right;
+    }
+    .code-block {
+      background: var(--bg-base);
+      border: 1px solid rgba(34,211,238,0.15);
+      border-radius: var(--r);
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.7;
+      color: var(--cyan);
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .analysis-footer {
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 4px;
+    }
+    .resolved-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: var(--green);
+      text-transform: uppercase;
+    }
+
+    /* Analyzing spinner */
+    .analyzing-state {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 0;
+    }
+    .analyzing-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+    .spin {
+      width: 14px; height: 14px;
+      border: 2px solid var(--cyan-dim);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .analyzing-step {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      padding-left: 24px;
+      opacity: 0;
+      animation: fadeIn 0.4s ease forwards;
+    }
+    @keyframes fadeIn { to { opacity: 1; } }
+    .analyzing-step:nth-child(2) { animation-delay: 0.3s; }
+    .analyzing-step:nth-child(3) { animation-delay: 0.9s; }
+    .analyzing-step:nth-child(4) { animation-delay: 1.8s; }
+
+    /* Panel badge */
+    .panel-badge {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1px;
+      color: var(--cyan);
+      background: var(--cyan-dim);
+      border: 1px solid var(--border-hi);
+      border-radius: 3px;
+      padding: 2px 7px;
+      text-transform: uppercase;
+    }
+
+    /* ── Report modal ── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(7,11,20,0.85);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .modal-overlay.open {
+      opacity: 1;
+      pointer-events: all;
+    }
+    .modal {
+      background: var(--bg-surface);
+      border: 1px solid rgba(34,211,238,0.2);
+      border-radius: var(--r-lg);
+      width: 100%;
+      max-width: 520px;
+      padding: 0;
+      transform: translateY(16px) scale(0.98);
+      transition: transform 0.2s;
+    }
+    .modal-overlay.open .modal {
+      transform: translateY(0) scale(1);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: var(--text-hi);
+      text-transform: uppercase;
+    }
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      font-size: 16px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      transition: color 0.15s;
+    }
+    .modal-close:hover { color: var(--text); }
+    .modal-body { padding: 22px; }
+
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 14px;
+    }
+    .form-row:last-of-type { margin-bottom: 0; }
+    .form-label {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .form-input, .form-select, .form-textarea {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 9px 12px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      transition: border-color 0.15s;
+      width: 100%;
+      outline: none;
+    }
+    .form-input::placeholder, .form-textarea::placeholder { color: var(--text-dim); }
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      border-color: var(--border-hi);
+      box-shadow: 0 0 0 2px var(--cyan-dim);
+    }
+    .form-select { cursor: pointer; }
+    .form-select option { background: var(--bg-elevated); }
+    .form-textarea {
+      resize: vertical;
+      min-height: 80px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+    .form-row.two-col {
+      flex-direction: row;
+      gap: 10px;
+    }
+    .form-row.two-col > * { flex: 1; }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 16px 22px;
+      border-top: 1px solid var(--border);
+    }
+    .form-error {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--red);
+      margin-top: 12px;
+      display: none;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 10px 16px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      z-index: 200;
+      transform: translateY(12px);
+      opacity: 0;
+      transition: all 0.25s;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { border-color: rgba(52,211,153,0.3); color: var(--green); }
+    .toast.error   { border-color: rgba(248,113,113,0.3); color: var(--red); }
+
+    /* Divider */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 14px 0;
+    }
+
+    /* Fade-in on load */
+    .fade-in {
+      opacity: 0;
+      animation: fadeIn 0.5s ease forwards;
+    }
+    @keyframes fadeIn { to { opacity: 1; } }
+  </style>
+</head>
+<body>
+
+<div class="scan-line"></div>
+
+<div class="app fade-in">
+
+  <!-- ── Header ── -->
+  <header class="header">
+    <div class="logo-wrap">
+      <div class="logo-mark">A</div>
+      <div>
+        <div class="logo-brand">AURORA</div>
+        <div class="logo-sub">Error Correction Agent</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="agent-status">
+        <div class="status-pulse"></div>
+        AGENT ACTIVE
+      </div>
+      <div class="header-clock" id="clock">00:00:00</div>
+    </div>
+  </header>
+
+  <!-- ── Stats bar ── -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">Total Errors</div>
+      <div class="stat-value" id="stat-total">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Critical</div>
+      <div class="stat-value red" id="stat-critical">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Open</div>
+      <div class="stat-value orange" id="stat-open">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Resolved</div>
+      <div class="stat-value green" id="stat-resolved">—</div>
+    </div>
+  </div>
+
+  <!-- ── Workspace ── -->
+  <div class="workspace">
+
+    <!-- Error Log Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Error Log</span>
+        <button class="btn btn-primary" onclick="openModal()">+ Report Error</button>
+      </div>
+      <div class="panel-body" id="errorList">
+        <div class="skeleton-list">
+          <div class="skeleton-item">
+            <div class="skel skel-row" style="width:40%;margin-bottom:6px"></div>
+            <div class="skel skel-row" style="width:65%"></div>
+            <div class="skel skel-row" style="width:30%;margin-top:8px"></div>
+          </div>
+          <div class="skeleton-item">
+            <div class="skel skel-row" style="width:35%;margin-bottom:6px"></div>
+            <div class="skel skel-row" style="width:55%"></div>
+            <div class="skel skel-row" style="width:28%;margin-top:8px"></div>
+          </div>
+          <div class="skeleton-item">
+            <div class="skel skel-row" style="width:42%;margin-bottom:6px"></div>
+            <div class="skel skel-row" style="width:70%"></div>
+            <div class="skel skel-row" style="width:25%;margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Analysis Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">AI Analysis</span>
+        <span class="panel-badge">Claude Sonnet</span>
+      </div>
+      <div class="panel-body" id="analysisPanel">
+        <div class="analysis-empty">
+          <div class="analysis-empty-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v3M11 14h.01"/>
+            </svg>
+          </div>
+          <div class="analysis-empty-title">No Error Selected</div>
+          <div class="analysis-empty-sub">Select an error from the log to run AI analysis and receive targeted fix recommendations.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Report Error Modal ── -->
+<div class="modal-overlay" id="modalOverlay" onclick="handleOverlayClick(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Report New Error</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="errorForm" onsubmit="handleSubmit(event)">
+        <div class="form-row">
+          <label class="form-label">Site URL *</label>
+          <input class="form-input" id="f-url" type="text" placeholder="https://yoursite.com/page" required />
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label class="form-label">Error Type *</label>
+            <input class="form-input" id="f-type" type="text" placeholder="e.g. JavaScript Error" required />
+          </div>
+          <div>
+            <label class="form-label">Severity *</label>
+            <select class="form-select" id="f-severity">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Error Message *</label>
+          <input class="form-input" id="f-message" type="text" placeholder="Describe the error..." required />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Stack Trace (optional)</label>
+          <textarea class="form-textarea" id="f-stack" placeholder="Paste stack trace here..."></textarea>
+        </div>
+        <p class="form-error" id="formError"></p>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="handleSubmit(event)" id="submitBtn">Submit Report</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const state = {
+  errors: [],
+  selectedId: null,
+  analyzing: false,
+};
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function esc(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function timeAgo(dateStr) {
+  if (!dateStr) return '';
+  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  return `${Math.floor(diff/86400)}d ago`;
+}
+
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => { t.className = 'toast'; }, 3000);
+}
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toTimeString().slice(0, 8);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+function updateStats() {
+  const { errors } = state;
+  document.getElementById('stat-total').textContent = errors.length;
+  document.getElementById('stat-critical').textContent =
+    errors.filter(e => e.severity === 'critical').length;
+  document.getElementById('stat-open').textContent =
+    errors.filter(e => e.status === 'open').length;
+  document.getElementById('stat-resolved').textContent =
+    errors.filter(e => e.status === 'resolved').length;
+}
+
+// ── Error List ─────────────────────────────────────────────────────────────
+function renderErrorList() {
+  const el = document.getElementById('errorList');
+  const { errors, selectedId } = state;
+
+  if (errors.length === 0) {
+    el.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M9 12h6M9 16h6M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>
+          </svg>
+        </div>
+        <div class="empty-title">No Errors Logged</div>
+        <div class="empty-sub">Site is running smoothly. Report an error to begin monitoring.</div>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = errors.map(e => `
+    <div class="error-item ${e.id === selectedId ? 'selected' : ''}"
+         onclick="selectError(${e.id})"
+         id="err-${e.id}">
+      <div class="error-item-header">
+        <div class="error-meta">
+          <span class="sev-badge sev-${esc(e.severity)}">${esc(e.severity)}</span>
+          <span class="error-type-label">${esc(e.errorType)}</span>
+        </div>
+        <span class="error-time">${timeAgo(e.createdAt)}</span>
+      </div>
+      <div class="error-url">${esc(e.url)}</div>
+      <div class="error-msg">${esc(e.message)}</div>
+      <div class="error-item-footer">
+        <span class="status-badge status-${esc(e.status)}">
+          <span class="status-dot"></span>
+          ${e.status.replace('_', ' ')}
+        </span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── Select error ───────────────────────────────────────────────────────────
+async function selectError(id) {
+  state.selectedId = id;
+  renderErrorList();
+  const error = state.errors.find(e => e.id === id);
+  if (!error) return;
+
+  showAnalysisDetail(error);
+
+  // Check for existing fixes
+  try {
+    const res = await fetch(`/api/fixes/${id}`);
+    if (res.ok) {
+      const fixes = await res.json();
+      if (fixes.length > 0) {
+        showAnalysisResult(error, fixes[0], null);
+        return;
+      }
+    }
+  } catch { /* no fixes yet */ }
+
+  showAnalyzeButton(error);
+}
+
+// ── Analysis panel states ─────────────────────────────────────────────────
+function showAnalysisDetail(error) {
+  const panel = document.getElementById('analysisPanel');
+  panel.innerHTML = `
+    <div class="analysis-detail">
+      <div class="analysis-error-meta">
+        <div class="meta-row">
+          <span class="meta-key">Type</span>
+          <span class="meta-val">${esc(error.errorType)}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">URL</span>
+          <span class="meta-val" title="${esc(error.url)}">${esc(error.url)}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Severity</span>
+          <span class="meta-val"><span class="sev-badge sev-${esc(error.severity)}">${esc(error.severity)}</span></span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Reported</span>
+          <span class="meta-val">${timeAgo(error.createdAt)}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Status</span>
+          <span class="meta-val">
+            <span class="status-badge status-${esc(error.status)}">
+              <span class="status-dot"></span>${error.status.replace('_', ' ')}
+            </span>
+          </span>
+        </div>
+      </div>
+      <div id="analysisBody"></div>
+    </div>`;
+}
+
+function showAnalyzeButton(error) {
+  const body = document.getElementById('analysisBody');
+  if (!body) return;
+  body.innerHTML = `
+    <div class="analysis-actions">
+      <button class="btn btn-primary" style="width:100%;justify-content:center;"
+              onclick="runAnalysis(${error.id})"
+              ${error.status === 'resolved' ? 'disabled' : ''}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Run AI Analysis
+      </button>
+    </div>`;
+}
+
+function showAnalyzingState(errorId) {
+  const body = document.getElementById('analysisBody');
+  if (!body) return;
+  body.innerHTML = `
+    <div class="analyzing-state">
+      <div class="analyzing-header">
+        <div class="spin"></div>
+        Analyzing...
+      </div>
+      <div class="analyzing-step">Parsing error context...</div>
+      <div class="analyzing-step">Identifying root cause...</div>
+      <div class="analyzing-step">Generating fix recommendations...</div>
+    </div>`;
+}
+
+function showAnalysisResult(error, fix, analysis) {
+  const body = document.getElementById('analysisBody');
+  if (!body) return;
+
+  const steps = analysis?.steps || [];
+  const explanation = fix.explanation || '';
+  const suggestion = fix.suggestion || '';
+  const code = fix.codeSnippet || analysis?.codeSnippet || null;
+  const prevention = analysis?.prevention || '';
+
+  body.innerHTML = `
+    <div class="divider"></div>
+    <div class="analysis-result">
+      <div class="analysis-section">
+        <div class="section-label">Diagnosis</div>
+        <p class="section-text">${esc(explanation)}</p>
+      </div>
+
+      <div class="analysis-section">
+        <div class="section-label">Fix Recommendation</div>
+        <p class="section-text highlight">${esc(suggestion)}</p>
+      </div>
+
+      ${steps.length > 0 ? `
+      <div class="analysis-section">
+        <div class="section-label">Resolution Steps</div>
+        <ol class="steps-list">
+          ${steps.map((s, i) => `<li data-n="${i + 1}.">${esc(s)}</li>`).join('')}
+        </ol>
+      </div>` : ''}
+
+      ${code ? `
+      <div class="analysis-section">
+        <div class="section-label">Code Fix</div>
+        <pre class="code-block">${esc(code)}</pre>
+      </div>` : ''}
+
+      ${prevention ? `
+      <div class="analysis-section">
+        <div class="section-label">Prevention</div>
+        <p class="section-text" style="color:var(--text-dim)">${esc(prevention)}</p>
+      </div>` : ''}
+
+      <div class="analysis-footer">
+        ${error.status !== 'resolved'
+          ? `<button class="btn btn-resolve" onclick="markResolved(${error.id})">Mark Resolved</button>`
+          : `<span class="resolved-badge">
+               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+               Resolved
+             </span>`
+        }
+      </div>
+    </div>`;
+}
+
+// ── Run AI Analysis ────────────────────────────────────────────────────────
+async function runAnalysis(errorId) {
+  if (state.analyzing) return;
+  state.analyzing = true;
+  showAnalyzingState(errorId);
+
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ errorId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Analysis failed');
+
+    // Update error status in state
+    const idx = state.errors.findIndex(e => e.id === errorId);
+    if (idx !== -1) {
+      state.errors[idx].status = 'in_progress';
+      renderErrorList();
+      updateStats();
+    }
+
+    const error = state.errors.find(e => e.id === errorId);
+    showAnalysisDetail(error);
+    showAnalysisResult(error, data.fix, data.analysis);
+  } catch (err) {
+    const body = document.getElementById('analysisBody');
+    if (body) {
+      body.innerHTML = `
+        <div class="analysis-section" style="border-color:rgba(248,113,113,0.2)">
+          <div class="section-label" style="color:var(--red)">Analysis Failed</div>
+          <p class="section-text">${esc(err.message)}</p>
+          <button class="btn btn-ghost" style="margin-top:10px" onclick="runAnalysis(${errorId})">Retry</button>
+        </div>`;
+    }
+  } finally {
+    state.analyzing = false;
+  }
+}
+
+// ── Mark Resolved ─────────────────────────────────────────────────────────
+async function markResolved(errorId) {
+  try {
+    const res = await fetch(`/api/errors/${errorId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'resolved' }),
+    });
+    if (!res.ok) throw new Error('Failed');
+    const updated = await res.json();
+
+    const idx = state.errors.findIndex(e => e.id === errorId);
+    if (idx !== -1) {
+      state.errors[idx] = updated;
+      renderErrorList();
+      updateStats();
+    }
+
+    // Refresh analysis panel
+    const error = state.errors.find(e => e.id === errorId);
+    if (error) {
+      // update footer only
+      const footer = document.querySelector('.analysis-footer');
+      if (footer) {
+        footer.innerHTML = `<span class="resolved-badge">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          Resolved
+        </span>`;
+      }
+      // Update meta status
+      const metaStatus = document.querySelector('.analysis-error-meta .status-badge');
+      if (metaStatus) {
+        metaStatus.className = 'status-badge status-resolved';
+        metaStatus.innerHTML = '<span class="status-dot"></span>resolved';
+      }
+    }
+
+    showToast('Marked as resolved', 'success');
+  } catch {
+    showToast('Failed to update status', 'error');
+  }
+}
+
+// ── Modal ─────────────────────────────────────────────────────────────────
+function openModal() {
+  document.getElementById('modalOverlay').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.getElementById('errorForm').reset();
+  document.getElementById('formError').style.display = 'none';
+}
+function handleOverlayClick(e) {
+  if (e.target === document.getElementById('modalOverlay')) closeModal();
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  const btn = document.getElementById('submitBtn');
+  const errEl = document.getElementById('formError');
+  errEl.style.display = 'none';
+
+  const url = document.getElementById('f-url').value.trim();
+  const errorType = document.getElementById('f-type').value.trim();
+  const message = document.getElementById('f-message').value.trim();
+  const severity = document.getElementById('f-severity').value;
+  const stackTrace = document.getElementById('f-stack').value.trim() || null;
+
+  if (!url || !errorType || !message) {
+    errEl.textContent = 'URL, Error Type, and Message are required.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Submitting...';
+
+  try {
+    const res = await fetch('/api/errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, errorType, message, severity, stackTrace }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to submit');
+
+    state.errors.unshift(data);
+    renderErrorList();
+    updateStats();
+    closeModal();
+    showToast('Error reported successfully', 'success');
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Submit Report';
+  }
+}
+
+// ── Load Errors ────────────────────────────────────────────────────────────
+async function loadErrors() {
+  try {
+    const res = await fetch('/api/errors');
+    if (!res.ok) throw new Error('Failed to load');
+    state.errors = await res.json();
+  } catch {
+    state.errors = [];
+  }
+  renderErrorList();
+  updateStats();
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadErrors();
+</script>
+
+</body>
+</html>
